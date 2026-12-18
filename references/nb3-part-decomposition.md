@@ -1,6 +1,6 @@
-# Nano Banana 3 Character & 47-Part Live2D Decomposition
+# LangCore Character & 47-Part Live2D Decomposition
 
-> Default order: lock the master sheet (§1), run the 4-pass batch split template ([nb3-batch-split-template.md](./nb3-batch-split-template.md)) for the first ~21 registered parts, then use the per-part prompts below (§3) only for the parts it does not produce. Without an API key for the script, use §3 for every part.
+> Current skill workflow: lock the master sheet (§1), then route image splitting by host environment — use built-in **Nano Banana (`image-generator`)** in Antigravity, or **GPT Image Playground** (one explicit part per output) in Codex, preserving LangCore's P1 → P2/P3 → P4 order. Never synthesize character art layers with Python/Pillow/Canvas code. This document supplies part roles, hidden-surface requirements, and prompts.
 
 ## 1. Master Reference Sheet Rules
 Before splitting any layer, generate or lock a single canonical **front neutral master image** (`864×1152` / `3:4` aspect ratio):
@@ -44,7 +44,7 @@ Use this exact layering hierarchy when rigging an anime character (adapt charact
 | 45 | `hair_bangs` | `hair` | `14×12` | Front bangs + crown hair (1-stage pendulum + forehead cast shadow) |
 | 46 | `ahoge` | `hair` | `6×6` | Independent high-bounce ahoge spring |
 
-## 3. Nano Banana 3 Generation Strategy
+## 3. Playground Generation Strategy
 1. **Pixel-Locked Inpainting / Isolation**: Always pass the canonical front master image as the visual reference when generating each component group (clean earless face, back hair, bangs, side locks, jacket, pleated skirt, inner body + extended neck, arms/sleeves, dangling accessories, AIUEO mouth kit).
 2. **Inpaint Under-Layers Generously**:
    - `body_inner` neck must extend upward well into the jawline (`+24px` past chin line) so tilting the head never exposes a gap.
@@ -54,7 +54,7 @@ Use this exact layering hierarchy when rigging an anime character (adapt charact
 > Imagine the face lifted off. Paint a solid continuous opaque interior behind the entire face and a movement margin around both cheeks. Carry the neighboring nape hair's shadow value, hue and strand direction through the hidden region. On white or silver hair use its local lavender or gray shadow. Keep exposed highlights on the outside. No face-shaped opening, bright crown inside the hair, face outline, skin, duplicated fringe or black disk. Preserve all visible hair and its original length.
 
    - Confirm the character's identity from the actual illustration and its source before naming a pack. Check visible labels and logos if catalog names disagree. Keep source identifiers and author attribution traceable.
-3. **Quota Fallback**: Prefer built-in `image-generator` subagent first. If quota-limited and the user provides a temporary Google AI Studio key, call `gemini-3-pro-image-preview` via a scratch script outside the repo, verify outputs, never commit the key, and remind the user to revoke it once finished.
+3. **Image Generation**: Route by host environment — use built-in **Nano Banana (`image-generator`)** when running in Antigravity, or **GPT Image Playground** when running in Codex (or without Nano Banana). Check the active model's reference-image, native-alpha, output-size, and format support before each pass, and apply the registration and visual QA gates below. Never ask for `GEMINI_API_KEY` or silently switch to an unauthorized backend, and never replace failed generations with code-drawn parts.
 
 ### 3.1 Primary: native transparent RGBA PNG + full-canvas coordinate lock
 Select transparent output when supported and describe the alpha requirement in the prompt. Keep each part registered to the same master. Use the master's actual dimensions in these example blocks.

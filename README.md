@@ -8,7 +8,7 @@ Copy this folder to `$CODEX_HOME/skills/langcore-live2d-studio` or `~/.codex/ski
 
 ## Scope
 
-The skill follows the repository's zero-SDK WebGL2 workflow. It is not a Live2D Cubism editor or `.moc3` generation workflow. It includes the upstream phase references, plus a Playground fallback protocol that distinguishes per-image generation from the repository's multi-layer batch backend.
+The skill follows the repository's zero-SDK WebGL2 workflow. It is not a Live2D Cubism editor or `.moc3` generation workflow. GPT Image Playground is the default image-generation backend; its per-image workflow follows the LangCore pass order and validation gates.
 
 ## Source and License
 

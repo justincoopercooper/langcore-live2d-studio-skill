@@ -1,0 +1,4 @@
+interface:
+  display_name: "LangCore Live2D Studio"
+  short_description: "Build and QA LangCore Live2D character packs"
+  default_prompt: "Use $langcore-live2d-studio to follow the LangCore character workflow for this task."

@@ -1,6 +1,6 @@
 # LangCore Character & 47-Part Live2D Decomposition
 
-> Current skill workflow: lock the master sheet (§1), then route image splitting by host environment — use built-in **Nano Banana (`image-generator`)** in Antigravity, or **GPT Image Playground** (one explicit part per output) in Codex, preserving LangCore's P1 → P2/P3 → P4 order. Never synthesize character art layers with Python/Pillow/Canvas code. This document supplies part roles, hidden-surface requirements, and prompts.
+> Default order: lock the master sheet (§1), split in LangCore order P1 → P2/P3 → P4 (using the 4-pass batch template [nb3-batch-split-template.md](./nb3-batch-split-template.md) when configured, or per-part prompts below with GPT Image / Nano Banana). When an image model returns an isolated part zoomed or shifted, register/snap it back to master coordinates via SIFT/RANSAC or silhouette alignment just like `batch_split.py`. This document supplies part roles, hidden-surface requirements, and prompts.
 
 ## 1. Master Reference Sheet Rules
 Before splitting any layer, generate or lock a single canonical **front neutral master image** (`864×1152` / `3:4` aspect ratio):
@@ -54,7 +54,7 @@ Use this exact layering hierarchy when rigging an anime character (adapt charact
 > Imagine the face lifted off. Paint a solid continuous opaque interior behind the entire face and a movement margin around both cheeks. Carry the neighboring nape hair's shadow value, hue and strand direction through the hidden region. On white or silver hair use its local lavender or gray shadow. Keep exposed highlights on the outside. No face-shaped opening, bright crown inside the hair, face outline, skin, duplicated fringe or black disk. Preserve all visible hair and its original length.
 
    - Confirm the character's identity from the actual illustration and its source before naming a pack. Check visible labels and logos if catalog names disagree. Keep source identifiers and author attribution traceable.
-3. **Image Generation**: Route by host environment — use built-in **Nano Banana (`image-generator`)** when running in Antigravity, or **GPT Image Playground** when running in Codex (or without Nano Banana). Check the active model's reference-image, native-alpha, output-size, and format support before each pass, and apply the registration and visual QA gates below. Never ask for `GEMINI_API_KEY` or silently switch to an unauthorized backend, and never replace failed generations with code-drawn parts.
+3. **Image Generation & Registration**: Use the user's configured image backend (**GPT Image Playground / `codex-image2`** or **Nano Banana / `image-generator`**). Request native transparent RGBA PNG when supported. If an isolated layer returns zoomed or shifted on the canvas, snap it back to master coordinates via SIFT/RANSAC or silhouette/landmark alignment (standard LangCore post-processing), then inspect `rear_hair.png` and the restacked comparison visually. Never ask for `GEMINI_API_KEY` when using GPT Image or built-in tools.
 
 ### 3.1 Primary: native transparent RGBA PNG + full-canvas coordinate lock
 Select transparent output when supported and describe the alpha requirement in the prompt. Keep each part registered to the same master. Use the master's actual dimensions in these example blocks.

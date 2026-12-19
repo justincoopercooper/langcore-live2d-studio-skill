@@ -2,32 +2,45 @@
 
 GPT Image (`gpt-image-2 / 2.5 / 2.6`) is a fully supported backend for Phase 1 master generation and Live2D layer splitting (P1 → P2/P3 → P4). Follow the same LangCore pass order and part contracts as [nb3-part-decomposition.md](./nb3-part-decomposition.md), with the following battle-tested rules verified on single-image GPT Image workflows.
 
-## 1. Resolution Floor (True 2K Canvas — Never Upscale 1K to Fake 2K)
+## 1. Resolution Architecture (True 2K Full-Body + Native `1536×1536` HD Head + Supersampled Parts)
 
-- **Require a true 2K master canvas (`>= 1536×2048`, e.g. `2048×2730` or `2556×3408`, with visible character height `>= 1800 px` and tight margins).**
-  - Verify actual output dimensions immediately after master generation. If the API/profile or built-in `image-generator` returns `< 1536×2048` (e.g. `864×1152` or `1086×1448`) or hits `429`, **NEVER bicubic/Lanczos-upscale it to pretend it is 2K**—generate the master directly at true 2K via `gpt-image-playground` (or use a verified `>= 1536×2048` finished full-body art master).
-  - **Master Head Pre-Check**: Inspect a 200% head zoom of the 2K master before splitting; confirm soft cohesive anime lineart, round gentle pupils, balanced eye proportions, and natural charm.
-- **Single-step direct warp from native `1536` sources into the 2K pack canvas:**
-  - Head/face/eye/hair outputs generated at `1536×1536` or `1536×2048` must be warped **directly in one premultiplied-alpha `cv2.warpAffine(..., INTER_LANCZOS4)` step** into the 2K pack canvas. Never pre-resize to a 1K canvas and warp a second time.
+- **Work strictly 1 character per conversation** and lock the character's authentic personality/expression from their original reference (e.g., calm aristocratic closed mouth, melancholic half-lidded gaze, bright smile — never apply a generic smile across characters).
+- **Full-body master (`>= 1536×2048` on `3:4` canvas, visible height `>= 1800 px`, tight margins):**
+  - Verify actual output dimensions immediately. If any backend returns `< 1536×2048` (`864×1152`, `1086×1448`) or hits `429`, **NEVER upscale it to fake 2K**—generate natively via `gpt-image-playground`.
+- **MANDATORY Native `1536×1536` HD Head Master (NEVER crop & upscale a tiny head from the full-body sheet!):**
+  - On a `1536×2048` full-body sheet, an anime head is only ~`180–250 px` wide (`eye_L_iris` ~`33×36 px`). Cropping a `560×560` square out of the full-body sheet and Lanczos-upscaling it to `1536×1536` creates a blurry garbage-in anchor that ruins every eye, lash, and mouth detail.
+  - Instead, pass the user's **original high-res character reference** directly into `gpt-image-playground` to generate a **true native `1536×1536` front symmetrical head+neck+collar portrait (`hd_master_1536.png`)** where face width is `>= 550 px` and each iris is `>= 140 px` wide, with crisp cel anime lineart and exact character likeness. Verify 100% native pixel sharpness before splitting.
+- **Supersampled Head/Face Part Output (`seria` Architecture — Do NOT Shrink HD Parts to 1:1 Full-Body Pixels!):**
+  - `src/engine/webglRenderer.ts` natively maps high-res part PNGs (`img.naturalWidth × img.naturalHeight`) onto full-body logical `meta.bounds` (`x, y, w, h`), just like official flagship `seria` (`eye_L_iris.png` is `200×204` mapped onto `28×28` logical bounds).
+  - Do **NOT** inflate the entire full-body canvas to 4K (which wastes 4× VRAM and risks mobile GPU limits). Keep the full-body logical canvas lean (`1872×2496` or `864×1536`), and **write the cropped head/face/eye/mouth/bangs parts directly at native HD resolution** into `public/characters/<id>/parts/*.png` while recording their aligned full-body logical `bounds` and `pivot` in `rig.json`.
+  - **Hard exported PNG pixel floors (`public/characters/<id>/parts/`):**
+    - `face_base.png` `>= 450×550 px`
+    - `eye_L_iris.png` & `eye_R_iris.png` `>= 120×120 px`
+    - `eye_L_closed.png`, `eye_R_closed.png`, `mouth_closed.png`, `mouth_lip_open.png` width `>= 100 px`
 
-## 2. Two Practical Splitting Modes & Batching (Fast 3-Batch Workflow)
+## 2. Clean Layer Splitting & Batching (Stop OpenCV Carving Light-on-Light Hair/Garments)
 
-1. **Direct Native-Alpha Part Generation + Auto-Registration (Best for P1 Body / Garments):**
-   - Pass the locked `3:4` 2K master as the reference and request a native-alpha RGBA PNG for each body/garment part.
-   - **Auto-register zoomed or shifted outputs back to master coordinates** using SIFT/RANSAC feature matching or bounds/landmark alignment, then verify the restacked composite visually. Never discard a clean, art-faithful transparent part merely because it zoomed or shifted.
-2. **Full-Context Anchored Edit + Faithful Master Extraction (MANDATORY for Face, Eyes, Hair & Expressions):**
-   - **Visible pixels stay as drawn**: For visible foreground features (`hair_bangs`, `hair_side`, `eye_*_iris`, `eye_*_lashes_upper`, `eye_*_lashes_lower`, `brow_*`, `mouth_closed`), preserve the **exact lineart, color, round pupil geometry, and gaze of the locked 2K master** (extract cleanly from the 2K master or full-head anchored edits + local occlusion fill).
-   - **NEVER split an eye or head into 6–9 disconnected from-scratch AI redraws** (`sclera`, `iris`, `highlights`, `lashes_upper`, `lashes_lower`, `brows`, `bangs` each imagined separately in isolation). Disconnected redraws produce uncanny-valley "Frankenstein faces" (vertical cat-slit pupils, staring sanpaku white rims, harsh thick black coloring-book hair outlines on a soft face).
-   - **NEVER draw closed eyelashes or mouths with `PIL ImageDraw` geometric arcs.** Always generate `face_base` (faceless head), `closed_eyes`, `open_mouth`, and `starry_pout` via **Full-Context Anchored Edit** on the full `1536×1536` head crop so line weight, brush taper, shading, and facial harmony match the 2K master 1:1.
-3. **Group independent parts into 3 batches (avoid serial 1-by-1 loops):**
-   - **Batch 1 (Body/P1)**: `back_hair`, `body_inner`, `arms`, and major garment layers (`skirt`, `jacket`, `shoulder_underlay`).
-   - **Batch 2 (`1536×1536` Anchored Head/P2+P3)**: `face_base` (faceless anchored head), `closed_eyes` (smiling closed-eye anchored head), `open_mouth` (open-mouth anchored head), `starry_pout` (optional anchored head), plus hair-layer separation only when occluded strands cannot be cleanly extracted from the 2K master (keeping exact master line color/weight).
-   - **Batch 3 (`1536×1536` Anchored Eye Cleanup/P4 if needed)**: clean solid sclera / occluded-iris completion anchored on the full eye region (never isolated out-of-context redraws).
-   - Submit each batch via multi-prompt `gpt-image-playground generate --prompt ... --prompt ...` or `codex-image2 generate-batch` (respecting Playground's single-active-batch rule; retry with backoff on 429).
+1. **Direct Native-Alpha Part Generation + Auto-Registration (P1 Body / Garments AND Overlapping Hair):**
+   - Pass the locked `3:4` 2K full-body master for body/garment layers (`back_hair`, `body_inner`, `arms`, `skirt`, `coat_torso`) and the **native `1536×1536` HD Head Master** for overlapping head/hair layers (`hd_face_base`, `hd_hair_bangs`, `hd_hair_side_L`, `hd_hair_side_R`) to obtain clean native-alpha RGBA PNGs.
+   - **FORBIDDEN: bare OpenCV color/edge-threshold carving of overlapping low-contrast hair & outfits** (e.g., silver/white hair over white capes/collars/pale skin). Heuristic color carving shreds edges into gray/black speckles, floating strands, and broken seams on ±25° head yaw.
+   - **Auto-register zoomed or shifted outputs** via SIFT/RANSAC or landmark alignment; verify restacked alignment visually. Never discard a clean, art-faithful transparent part merely because it zoomed or shifted.
+2. **Native-HD Full-Context Anchored Edits (MANDATORY for Face, Eyes & Expressions):**
+   - **All face/eye/mouth extraction happens in native `1536×1536` HD Head Master space** (never downscaled first): preserve the exact cel lineart, round iris rings, gaze, and delicate closed mouth of `hd_master_1536.png`.
+   - **NEVER split an eye or head into 6–9 disconnected from-scratch AI redraws** (causes uncanny-valley cat-slit pupils, staring sanpaku sclera, and thick black outlines), and **NEVER draw closed eyelashes or mouths with `PIL ImageDraw` geometric arcs.**
+   - Always generate `hd_face_base` (clean faceless skin+neck+ears), `hd_closed_eyes`, `hd_open_mouth`, and `hd_starry_pout` via **Full-Context Anchored Edits** on `hd_master_1536.png`.
+3. **Group independent parts into 3 parallel batches:**
+   - **Batch 1 (Body/P1)**: `back_hair`, `body_inner`, `arms`, and major garment layers (`skirt`, `jacket/coat_torso`, `collar_bow`).
+   - **Batch 2 (Native `1536×1536` HD Head & Hair/P2+P3)**: `hd_face_base` (clean bare face), `hd_hair_bangs` (isolated transparent front bangs + hairpins), `hd_hair_side_L/R` (isolated transparent side locks cleanly separated from collar/cape), `hd_closed_eyes`, `hd_open_mouth`, `hd_starry_pout`.
+   - **Batch 3 (Native HD Eye Cleanup/P4 if needed)**: clean solid sclera / occluded-iris completion anchored on the HD eye region.
+   - Submit each batch via multi-prompt `gpt-image-playground generate` or `codex-image2 generate-batch` (respecting Playground's single-active-batch rule; retry with backoff on 429).
 
 ## 3. Face, Eye & Expression Integrity Gates (Non-Negotiable)
 
-- **200% Master-vs-Restack Facial Likeness Gate (Mandatory before packing):** Always render and visually inspect a side-by-side `Master Head 200% | Restacked Head 200% | Hand-Drawn Blink 200% | Open Mouth 200%` sheet. **Reject immediately** if pupils drifted into vertical slits, sclera shows staring sanpaku white borders, outlines thickened into harsh black comic strokes, lashes look like flat PIL arcs, or the restacked face looks less human/charming than the 2K master.
+- **250% Live Studio Zoom Gate (Mandatory before sign-off):** Inspect **individual full-res 250% head zoom screenshots** (NOT only tiny downscaled 6-panel montages!) across `neutral`, `blink`, `mouth_open`, `starry`, `yaw -25°`, and `yaw +25°`. **Reject immediately** if:
+  - Eyes/mouth look pixelated or crushed (`mouth_closed` collapsed into two dots, iris `< 120 px`),
+  - Blink shows an upper-lid **double-eyelid crease ghost** above the closed lashes,
+  - `yaw ±25°` shows floating hair locks, jagged gray/black cutout fringes, or neck/collar gaps,
+  - Pupils drifted into vertical slits, sclera shows staring sanpaku white borders, or expression drifted away from the character's locked persona.
 
 - **NEVER extract `face_base` from the full-featured master using bare RGB thresholds.** That punches transparent holes at eyes/nose/mouth and leaks hair pixels onto the face. Always extract `face_base` from a clean faceless head (`face_base` anchored edit) as a **100% solid skin egg** extending smoothly behind the bangs, with an anti-aliased jawline.
 - **`eye_R_sclera` and `eye_L_sclera` MUST be 100% solid closed almond shapes with ZERO center hole.** Because the WebGL2 renderer uses `clipBy: "eye_*_sclera"` hardware Stencil masking, a hollow sclera cut by white-pixel RGB thresholding clips away the center of the iris! Build a solid closed eye-aperture mask (sclera corners + iris disc convex hull, excluding peach skin), apply natural subtle upper-lid shadow gradient and 1px soft anti-aliased edge.

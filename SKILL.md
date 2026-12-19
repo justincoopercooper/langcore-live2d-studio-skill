@@ -92,3 +92,7 @@ Follow these 6 phases in order. Read the linked reference file before executing 
 | **Mobile ergonomics** | `100dvh`, `viewport-fit=cover`, non-blocking `42dvh` sheet, gentle `0.08–0.10` lift, idle PiP hidden (`1×1 opacity: 0`) |
 | **Engine neutrality** | Keep `src/engine/` character-agnostic; put character behavior in `rig.json` and canonical roles from `partRole.ts` |
 | **Security & hygiene** | Never store API keys in repo/scripts; scrub `.DS_Store` before zip/deploy |
+| **Single-master unity** | Strictly 1 character per session; split all head, face, expression, and outfit layers from the same unified full-body `master.png` (never graft a separate HD head or overlay a replacement coat/cape) |
+| **Blush layer naming** | Always name cheek blush parts `blush_R` / `blush_L` (never plain `blush`) so neutral default pose never renders unintended pink cheeks |
+| **Clean seam & cutout QA** | Keep `neck_shadow` subtle directly beneath the chin (do not darken the whole neck); strip rectangular white/gray background leftovers behind shoulders/hair; remove stray hair/outline ghosts above closed eyelids |
+| **1:1 Live vs Master QA** | Always inspect `qa_master_vs_live_1to1.png` (master art vs live Studio 250% neutral, blink, and open-mouth captures) before signing off |
